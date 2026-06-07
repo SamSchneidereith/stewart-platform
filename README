@@ -1,0 +1,6 @@
+Notes:
+
+-In readme include test photo/video
+-Wiring Diagram
+-CAD Assembly File
+-Currently solving IK via numerical methods. Room for optimization and implementation of closed form analytical solution
