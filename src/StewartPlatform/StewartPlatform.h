@@ -39,7 +39,8 @@ private:
     ServoAngles _targetAngles;
 
     bool inverseKinematics(const Pose& pose, ServoAngles& outAngles);
-    Pose lerpPose(const Pose& a, const Pose& b, float t);
-    Vec3 computeHornTip(const Vec3& servoCenter , float angle, bool servoInverted);
+    static Vec3 computeHornTip(const Vec3& servoCenter , float angle, bool servoInverted);
+    static Pose lerpPose(const Pose& a, const Pose& b, float t);
+    static float quintic(float t);
 };
 

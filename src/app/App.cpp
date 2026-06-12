@@ -21,55 +21,37 @@ bool App::sleep(){
 }
 
 void App::allDOF(){
-    float z_neutral = 0.175f; // m
-    float delta_pos = 0.04f;  // m
-    float delta_ang = 0.25f;  // rad
+    float z_neutral = 0.175f;  // m
+    float delta_pos = 0.045f;  // m
+    float delta_ang = 0.26f;   // rad
     Pose neutral = {0.0f, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f};
 
-    _platform.setPose(neutral, 1000);
-    delay(500);
+    _platform.setPose(neutral, 400);
+ 
+    _platform.setPose({0.0f, 0.0f, 0.162f, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose({0.0f, 0.0f, 0.190f, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose(neutral, 400);
+   
+    _platform.setPose({ delta_pos, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose({-delta_pos, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose(neutral, 400);
+ 
+    _platform.setPose({0.0f,  delta_pos, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose({0.0f, -delta_pos, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
+    _platform.setPose(neutral, 400);
 
-    _platform.setPose({0.0f, 0.0f, 0.165f, 0.0f, 0.0f, 0.0f}, 1000);
-    delay(500);
 
-    _platform.setPose(neutral, 1000);
-    delay(500);
+    _platform.setPose({0.0f, 0.0f, z_neutral,  delta_ang, 0.0f, 0.0f}, 400);
+    _platform.setPose({0.0f, 0.0f, z_neutral, -delta_ang, 0.0f, 0.0f}, 400);
+    _platform.setPose(neutral, 400);
 
-    _platform.setPose({0.0f, 0.0f, 0.185f, 0.0f, 0.0f, 0.0f}, 1000);
-    delay(500);
+    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f,  delta_ang, 0.0f}, 400);
+    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, -delta_ang, 0.0f}, 400);
+    _platform.setPose(neutral, 400);
 
-    _platform.setPose(neutral, 1000);
-    delay(500);
-
-    _platform.setPose({delta_pos, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f}, 1000);
-    delay(500);
-
-    _platform.setPose(neutral, 1000);
-    delay(500);
-
-    _platform.setPose({0.0f, delta_pos, z_neutral, 0.0f, 0.0f, 0.0f}, 1000);
-    delay(500);
-
-    _platform.setPose(neutral, 1000);
-    delay(500);
-
-    _platform.setPose({0.0f, 0.0f, z_neutral, delta_ang, 0.0f, 0.0f}, 1000);
-    delay(500);
-
-    _platform.setPose(neutral, 1000);
-    delay(500);
-
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, delta_ang, 0.0f}, 1000);
-    delay(500);
-
-    _platform.setPose(neutral, 1000);
-    delay(500);
-
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, 0.0f, delta_ang}, 1000);
-    delay(500);
-
-    _platform.setPose(neutral, 1000);
-    delay(500);
+    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, 0.0f,  1.5f*delta_ang}, 400);
+    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, 0.0f, -1.5f*delta_ang}, 400);
+    _platform.setPose(neutral, 400);
 }
 
 void App::flatPrecession(uint32_t durationMs){

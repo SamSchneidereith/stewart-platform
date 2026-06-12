@@ -9,7 +9,7 @@ void setup() {
     
     if (app.init()){
 
-        // app.allDOF();
+        app.allDOF();
         // app.flatPrecession(15000);
         // app.angledPrecession(10000);
 

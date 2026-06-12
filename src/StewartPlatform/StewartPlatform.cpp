@@ -38,6 +38,7 @@ bool StewartPlatform::init() {
 bool StewartPlatform::sleep() {
     setPose({0, 0, 0.175f, 0, 0, 0}, 1000);
     setLegAngles({0,0,0,0,0,0});
+    return true;
 }
 
 bool StewartPlatform::setPose(const Pose& target, float durationMs) {
@@ -45,13 +46,14 @@ bool StewartPlatform::setPose(const Pose& target, float durationMs) {
     steps = max(steps, 1);  // at least one step
     
     for (int i = 1; i <= steps; i++) {
-        float t = (float)i / steps;  // 0 → 1, scaled by speed
+        float t_linear = (float)i / steps;  // 0 → 1, scaled by speed
+        float t_quintic = quintic(t_linear);
         
-        Pose interpolated = lerpPose(_currentPose, target, t);
+        Pose interpolated = lerpPose(_currentPose, target, t_quintic);
         
         ServoAngles angles;
         if (!inverseKinematics(interpolated, angles)) {
-            logger::error("setPose: unreachable pose encountered at t", t);
+            logger::error("setPose: unreachable pose encountered at t", t_quintic);
             return false;  // hit unreachable mid-move
         }
         setLegAngles(angles);
@@ -154,4 +156,8 @@ Vec3 StewartPlatform::computeHornTip(const Vec3& servoCenter, float angleDeg, bo
     return servoCenter
          + tangential * (HORN_LENGTH * cosf(angleRad))
          + Vec3{0,0,1} * (HORN_LENGTH * sinf(angleRad));
+}
+
+float StewartPlatform::quintic(float t) {
+    return t * t * t * (t * (6.0f * t - 15.0f) + 10.0f);
 }
