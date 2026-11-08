@@ -1,6 +1,6 @@
 #pragma once
-#include "linalg.h"
 #include <Arduino.h>
+#include "linalg.h"
 
 constexpr uint8_t I2C_SDA_PIN = 21;
 constexpr uint8_t I2C_SCL_PIN = 22;

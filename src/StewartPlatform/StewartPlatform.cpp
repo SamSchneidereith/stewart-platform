@@ -31,41 +31,17 @@ bool StewartPlatform::init() {
     }
 
     _currentPose = {0.0f, 0.0f, 0.175f, 0.0f, 0.0f, 0.0f};
-    setPose(_currentPose, 1000);
+    setPose(_currentPose);
     return true;
 }
 
 bool StewartPlatform::sleep() {
-    setPose({0, 0, 0.175f, 0, 0, 0}, 1000);
+    setPose({0, 0, 0.175f, 0, 0, 0});
     setLegAngles({0,0,0,0,0,0});
     return true;
 }
 
-bool StewartPlatform::setPose(const Pose& target, float durationMs) {
-    int steps = (int)(durationMs / SERVO_UPDATE_MS);
-    steps = max(steps, 1);  // at least one step
-    
-    for (int i = 1; i <= steps; i++) {
-        float t_linear = (float)i / steps;  // 0 → 1, scaled by speed
-        float t_quintic = quintic(t_linear);
-        
-        Pose interpolated = lerpPose(_currentPose, target, t_quintic);
-        
-        ServoAngles angles;
-        if (!inverseKinematics(interpolated, angles)) {
-            logger::error("setPose: unreachable pose encountered at t", t_quintic);
-            return false;  // hit unreachable mid-move
-        }
-        setLegAngles(angles);
-        _currentPose = interpolated;
-        delay((int)SERVO_UPDATE_MS);  // 50hz update rate
-    }
-    
-    _currentPose = target;
-    return true;
-}
-
-bool StewartPlatform::setPoseImmediate(const Pose& target) {        
+bool StewartPlatform::setPose(const Pose& target) {        
     ServoAngles angles;
     if (!inverseKinematics(target, angles)) {
         logger::error("setPose: unreachable pose encountered");
@@ -84,6 +60,112 @@ void StewartPlatform::setLegAngles(const ServoAngles& angles) {
 }
 
 bool StewartPlatform::inverseKinematics(const Pose& pose, ServoAngles& out)
+{
+    Mat3 R = Mat3::fromEuler(
+        pose.roll,
+        pose.pitch,
+        pose.yaw
+    );
+
+    Vec3 T = {
+        pose.x,
+        pose.y,
+        pose.z
+    };
+
+    for (int i = 0; i < 6; i++) {
+
+        // Target platform joint in world coordinates
+        Vec3 P = R * _geometry.platformJoints[i] + T;
+
+        // Servo axle center
+        Vec3 C = _geometry.baseJoints[i];
+
+        // Vector from servo axle to platform joint
+        Vec3 d = P - C;
+
+        // Calculate radial and tangential directions
+        Vec3 radial = Vec3{C.x, C.y, 0.0f}.normalized();
+
+        Vec3 tangential = Vec3{-radial.y, radial.x, 0.0f};
+
+        if (_servos[i]._inverted) {
+            tangential = Vec3{radial.y, -radial.x, 0.0f};
+        }
+
+        // Analytical equation:
+        // a*cos(theta) + b*sin(theta) = c
+
+        float a = 2.0f * HORN_LENGTH * d.dot(tangential);
+        float b = 2.0f * HORN_LENGTH * d.z;
+
+        float c = d.dot(d)
+                + HORN_LENGTH * HORN_LENGTH
+                - ROD_LENGTH * ROD_LENGTH;
+
+        // Magnitude of the sinusoidal equation
+        float magnitude = sqrtf(a * a + b * b);
+
+        // Degenerate configuration
+        if (magnitude < 1e-9f) {
+            logger::error("IK - Degenerate configuration", i + 1);
+            return false;
+        }
+
+        // Reachability check
+        float ratio = c / magnitude;
+
+        if (fabsf(ratio) > 1.0f + 1e-6f) {
+            logger::error("IK - Unreachable leg", i + 1);
+            return false;
+        }
+
+        // Protect against floating-point rounding errors
+        ratio = constrain(ratio, -1.0f, 1.0f);
+
+        // Calculate both analytical solutions
+        float phi = atan2f(b, a);
+        float alpha = acosf(ratio);
+
+        float theta1 = (phi + alpha) * 180.0f / M_PI;
+        float theta2 = (phi - alpha) * 180.0f / M_PI;
+
+        // Check servo angle limits
+        bool valid1 =
+            theta1 >= SERVO_MIN_ANGLE &&
+            theta1 <= SERVO_MAX_ANGLE;
+
+        bool valid2 =
+            theta2 >= SERVO_MIN_ANGLE &&
+            theta2 <= SERVO_MAX_ANGLE;
+
+        if (!valid1 && !valid2) {
+            logger::error("IK - No valid servo angle", i + 1);
+            return false;
+        }
+
+        // Select valid solution.
+        // Prefer the solution closest to the current servo angle
+        // to maintain continuity between consecutive poses.
+        float selectedAngle;
+
+        if (valid1 && valid2) {
+            float error1 = fabsf(theta1 - _currentAngles.angles[i]);
+            float error2 = fabsf(theta2 - _currentAngles.angles[i]);
+
+            selectedAngle = (error1 <= error2) ? theta1 : theta2;
+        }
+        else {
+            selectedAngle = valid1 ? theta1 : theta2;
+        }
+
+        out.angles[i] = selectedAngle;
+    }
+
+    return true;
+}
+
+bool StewartPlatform::inverseKinematics_num(const Pose& pose, ServoAngles& out)
 {
     Mat3 R = Mat3::fromEuler(
         pose.roll,
@@ -126,17 +208,6 @@ bool StewartPlatform::inverseKinematics(const Pose& pose, ServoAngles& out)
     return true;
 }
 
-Pose StewartPlatform::lerpPose(const Pose& a, const Pose& b, float t) {
-    return {
-        a.x     + (b.x     - a.x)     * t,
-        a.y     + (b.y     - a.y)     * t,
-        a.z     + (b.z     - a.z)     * t,
-        a.roll  + (b.roll  - a.roll)  * t,
-        a.pitch + (b.pitch - a.pitch) * t,
-        a.yaw   + (b.yaw   - a.yaw)   * t
-    };
-}
-
 Vec3 StewartPlatform::computeHornTip(const Vec3& servoCenter, float angleDeg, bool servoInverted) {
     // servoCenter is 3D vector of servo axle, angle is the horn angle
     float angleRad = angleDeg * M_PI/180.0f;
@@ -156,8 +227,4 @@ Vec3 StewartPlatform::computeHornTip(const Vec3& servoCenter, float angleDeg, bo
     return servoCenter
          + tangential * (HORN_LENGTH * cosf(angleRad))
          + Vec3{0,0,1} * (HORN_LENGTH * sinf(angleRad));
-}
-
-float StewartPlatform::quintic(float t) {
-    return t * t * t * (t * (6.0f * t - 15.0f) + 10.0f);
 }

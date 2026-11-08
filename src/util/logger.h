@@ -1,5 +1,6 @@
 #pragma once
 #include "linalg.h"
+#include "StewartPlatform.h"
 
 namespace logger 
 {
@@ -13,6 +14,7 @@ namespace logger
     void debug(const char* message);
     void debug(const char* message, float value);
     void debug(const char* message, Vec3 vec);
+    void debug(const char* message, ServoAngles angles);
 }
 
 

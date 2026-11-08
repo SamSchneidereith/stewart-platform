@@ -1,5 +1,5 @@
-#include "logger.h"
 #include "App.h"
+#include "logger.h"
 
 App app;
 
@@ -8,11 +8,6 @@ void setup() {
     logger::info("Boot");
     
     if (app.init()){
-
-        app.allDOF();
-        // app.flatPrecession(15000);
-        // app.angledPrecession(10000);
-
         app.sleep();
     }
 

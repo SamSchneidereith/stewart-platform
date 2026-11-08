@@ -1,8 +1,7 @@
 #include "PCA9685.h"
+#include <Arduino.h>
 #include "i2c.h"
 #include "logger.h" // DEBUG
-
-#include <Arduino.h>
 
 constexpr uint8_t MODE1     = 0x00;
 constexpr uint8_t PRESCALE  = 0xFE;
@@ -53,11 +52,11 @@ void PCA9685::setPWMFreq(float freq) {
 void PCA9685::setPWM(uint8_t channel, uint16_t on, uint16_t off) {
     uint8_t reg = LED0_ON_L + (4 * channel);
 
-    i2c::writeByte(_addr, reg,     on & 0xFF);
-    i2c::writeByte(_addr, reg + 1, on >> 8);
+    i2c::writeByte(_addr, reg,     on & 0xFF);  // LED_ON_L
+    i2c::writeByte(_addr, reg + 1, on >> 8);    // LED_ON_H
 
-    i2c::writeByte(_addr, reg + 2, off & 0xFF);
-    i2c::writeByte(_addr, reg + 3, off >> 8);
+    i2c::writeByte(_addr, reg + 2, off & 0xFF); // LED_OFF_L
+    i2c::writeByte(_addr, reg + 3, off >> 8);   // LED_OFF_H
 }
 
 void PCA9685::setPulseWidth(uint8_t channel, uint16_t pulse_us) {

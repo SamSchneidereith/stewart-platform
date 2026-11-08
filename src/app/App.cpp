@@ -1,6 +1,15 @@
 #include "App.h"
-#include "logger.h"
 #include <Arduino.h>
+#include "rtos_config.h"
+#include "ControlTask.h"
+#include "SequencerTask.h"
+#include "ReporterTask.h"
+#include "PoseMailbox.h"
+#include "motion.h"
+#include "logger.h"
+
+
+
 
 App::App(){}
 
@@ -9,106 +18,46 @@ bool App::init(){
         logger::error("Platform init failed");
         return false;
     }
-    delay(5000);
+
+    _mailbox.init();
+    _controlCtx = {&_platform, &_mailbox};
+    xTaskCreatePinnedToCore(
+        controlTask,            // function
+        "control",              // name (shows up in debug tools)
+        STACK_SIZE,             // stack size in bytes on ESP32
+        &_controlCtx,           // argument passed to the task
+        PRIORITY_CONTROL_TASK,  // priority (higher number = higher priority)
+        nullptr,                // handle (not needed yet)
+        CORE                    // core (Arduino's loop() also runs on core 1)
+    );
+
+    xTaskCreatePinnedToCore(
+        reporterTask,           // function
+        "reporter",             // name
+        STACK_SIZE,             // stack size in bytes on ESP32
+        nullptr,                // argument passed to the task
+        PRIORITY_REPORTER_TASK, // priority
+        &_reporterHandle,        // handle
+        CORE                    // core
+    );
+
+    _seqCtx = {&_mailbox, _reporterHandle};
+    xTaskCreatePinnedToCore(
+        sequencerTask,          // function
+        "sequence",             // name
+        STACK_SIZE,             // stack size in bytes on ESP32
+        &_seqCtx,               // argument passed to the task
+        PRIORITY_SEQUENCER_TASK,// priority
+        nullptr,                // handle
+        CORE                    // core
+    );
     return true;
 }
 
 bool App::sleep(){
+    _mailbox.post(NEUTRAL);
     if (!_platform.sleep()){
         return false;
     }
     return true;
-}
-
-void App::allDOF(){
-    float z_neutral = 0.175f;  // m
-    float delta_pos = 0.045f;  // m
-    float delta_ang = 0.26f;   // rad
-    Pose neutral = {0.0f, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f};
-
-    _platform.setPose(neutral, 400);
- 
-    _platform.setPose({0.0f, 0.0f, 0.162f, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose({0.0f, 0.0f, 0.190f, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose(neutral, 400);
-   
-    _platform.setPose({ delta_pos, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose({-delta_pos, 0.0f, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose(neutral, 400);
- 
-    _platform.setPose({0.0f,  delta_pos, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose({0.0f, -delta_pos, z_neutral, 0.0f, 0.0f, 0.0f}, 400);
-    _platform.setPose(neutral, 400);
-
-
-    _platform.setPose({0.0f, 0.0f, z_neutral,  delta_ang, 0.0f, 0.0f}, 400);
-    _platform.setPose({0.0f, 0.0f, z_neutral, -delta_ang, 0.0f, 0.0f}, 400);
-    _platform.setPose(neutral, 400);
-
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f,  delta_ang, 0.0f}, 400);
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, -delta_ang, 0.0f}, 400);
-    _platform.setPose(neutral, 400);
-
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, 0.0f,  1.5f*delta_ang}, 400);
-    _platform.setPose({0.0f, 0.0f, z_neutral, 0.0f, 0.0f, -1.5f*delta_ang}, 400);
-    _platform.setPose(neutral, 400);
-}
-
-void App::flatPrecession(uint32_t durationMs){
-    
-    float amplitude = 0.04f; // m
-    float frequency = 0.75f; // Hz
-    float f_update = 50; // Hz
-
-    Pose pose;
-    pose.x = amplitude;
-    pose.y = 0.0f;
-    pose.z = 0.175f;
-    pose.roll = 0.0f;
-    pose.pitch = 0.0f;
-    pose.yaw = 0.0f;
-    _platform.setPose(pose, 1000);
-
-    uint32_t t_start = millis();
-    uint32_t t_last = 0;
-    while (millis() - t_start < durationMs){
-        if(millis() - t_last > 1000/f_update){
-            float t = (millis() - t_start)/1000.0f;
-            pose.x = amplitude * cosf(2.0f*M_PI*frequency*t);
-            pose.y = amplitude * sinf(2.0f*M_PI*frequency*t);
-            _platform.setPoseImmediate(pose);
-            t_last = millis();
-        }
-    }
-}
-
-void App::angledPrecession(uint32_t durationMs){
-    
-    float amplitude_pos = 0.03f; // m
-    float amplitude_ang = 0.20f; // rad
-    float frequency = 0.25f; // Hz
-    float f_update = 75; // Hz
-
-    Pose pose;
-    pose.x = amplitude_pos;
-    pose.y = 0.0f;
-    pose.z = 0.175f;
-    pose.roll = 0.0f;
-    pose.pitch = -amplitude_ang;
-    pose.yaw = 0.0f;
-    _platform.setPose(pose, 1000);
-
-    uint32_t t_start = millis();
-    uint32_t t_last = 0;
-    while (millis() - t_start < durationMs){
-        if(millis() - t_last > 1000/f_update){
-            float t = (millis() - t_start)/1000.0f;
-            pose.x = amplitude_pos * cosf(2.0f*M_PI*frequency*t);
-            pose.y = amplitude_pos * sinf(2.0f*M_PI*frequency*t);
-            pose.roll = amplitude_ang * sinf(2.0f*M_PI*frequency*t);
-            pose.pitch = -amplitude_ang * cosf(2.0f*M_PI*frequency*t);
-            _platform.setPoseImmediate(pose);
-            t_last = millis();
-        }
-    }
 }
